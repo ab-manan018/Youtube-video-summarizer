@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Video Summarizer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <h1 class="title">🎬 YouTube Summarizer</h1>
+                <p class="subtitle">AI-powered summaries with intelligent caching</p>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <!-- Input Section -->
+            <section class="input-section">
+                <form id="summarizerForm" class="form">
+                    <div class="form-group">
+                        <label for="youtubeUrl" class="form-label">YouTube URL</label>
+                        <div class="input-wrapper">
+                            <input
+                                type="text"
+                                id="youtubeUrl"
+                                class="form-input"
+                                placeholder="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                                aria-label="YouTube URL input"
+                                required
+                            >
+                            <span class="input-icon">🔗</span>
+                        </div>
+                        <small class="form-hint">Paste any YouTube URL (supports youtube.com and youtu.be)</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Summary Format</label>
+                        <div class="radio-group">
+                            <label class="radio-label">
+                                <input
+                                    type="radio"
+                                    name="summaryStyle"
+                                    value="bullet"
+                                    checked
+                                    class="radio-input"
+                                >
+                                <span class="radio-custom"></span>
+                                <span class="radio-text">🔹 Key Bullet Points</span>
+                            </label>
+                            <label class="radio-label">
+                                <input
+                                    type="radio"
+                                    name="summaryStyle"
+                                    value="detailed"
+                                    class="radio-input"
+                                >
+                                <span class="radio-custom"></span>
+                                <span class="radio-text">📊 Detailed Analysis</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="generateBtn" class="btn btn-primary" aria-label="Generate summary">
+                        <span class="btn-icon">✨</span>
+                        <span class="btn-text">Generate Summary</span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Status Section -->
+            <div id="statusSection" class="status-section" style="display: none;">
+                <div class="status-message">
+                    <span class="spinner"></span>
+                    <span id="statusText">Processing your video...</span>
+                </div>
+            </div>
+
+            <!-- Cache Badge -->
+            <div id="cacheSection" class="cache-section" style="display: none;">
+                <div class="cache-badge">
+                    <span class="cache-icon" id="cacheIcon">💾</span>
+                    <span class="cache-label">
+                        <strong id="cacheLabel">Fresh AI Generation</strong>
+                        <span class="cache-time" id="cacheTime"></span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Output Section -->
+            <section id="outputSection" class="output-section" style="display: none;">
+                <div class="output-header">
+                    <h2>Summary</h2>
+                    <div class="output-actions">
+                        <button id="copyBtn" class="btn btn-secondary btn-small" title="Copy summary to clipboard">
+                            📋 Copy
+                        </button>
+                        <button id="newSummaryBtn" class="btn btn-secondary btn-small" title="Start new summary">
+                            🔄 New
+                        </button>
+                    </div>
+                </div>
+                <div class="output-content">
+                    <div id="summaryOutput" class="summary-output"></div>
+                </div>
+            </section>
+
+            <!-- Error Section -->
+            <section id="errorSection" class="error-section" style="display: none;">
+                <div class="error-header">
+                    <span class="error-icon">⚠️</span>
+                    <h3>Error</h3>
+                </div>
+                <p id="errorMessage" class="error-text"></p>
+                <button id="dismissErrorBtn" class="btn btn-secondary btn-small">Dismiss</button>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p>✨ Powered by Groq AI & Jina Reader | Server-side caching enabled</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

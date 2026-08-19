@@ -1,0 +1,136 @@
+{
+  "name": "YouTube Summarizer with Caching",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "summarize-yt",
+        "responseMode": "lastNode",
+        "options": {
+          "allowedOrigins": "*",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type, Authorization"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fd83ce40-7b00-41a6-bed7-8d1e65211f29",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-16, -128],
+      "webhookId": "99e512be-4e50-4315-b55c-3d52b8d42bf1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const url = items[0].json.body.url;\nconst style = items[0].json.body.style || 'bullet';\n\nconst videoIdRegex = /(?:youtube\\.com\\/watch\\?v=|youtu\\.be\\/)([a-zA-Z0-9_-]{11})/;\nconst match = url.match(videoIdRegex);\n\nif (!match || !match[1]) {\n  throw new Error('Invalid YouTube URL');\n}\n\nconst videoId = match[1];\nconst cacheKey = videoId + '_' + style;\n\nreturn [{\n  json: {\n    url,\n    style,\n    videoId,\n    cacheKey,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "b988bddf-625e-4b69-8ccb-3b2b0b0a0b11",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [208, 144]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Persistent Static Data Cache\nconst staticData = $getWorkflowStaticData('global');\n\nif (!staticData.cache) {\n  staticData.cache = {};\n}\n\nlet fromCache = false;\nlet cachedSummary = null;\n\nconst cacheKey = $input.first().json.cacheKey;\n\nif (staticData.cache[cacheKey]) {\n  fromCache = true;\n  cachedSummary = staticData.cache[cacheKey].summary;\n}\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    cache: staticData.cache,\n    fromCache,\n    cachedSummary\n  }\n}];"
+      },
+      "id": "dfb021c5-a70e-42f0-b4cc-7c132af64e25",
+      "name": "Check Cache",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, -80]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.supadata.ai/v1/youtube/transcript?videoId={{ $json.videoId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "YOUR_SUPADATA_API_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22733467-8fc2-4ce5-b499-ebbd3fdf8ade",
+      "name": "Fetch Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [672, 176]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"openrouter/free\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert video summarizer. Output ONLY the summary without meta-talk, greetings, or filler.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": {{ JSON.stringify($json.promptText) }}\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "1c9b9088-08ab-4825-8064-a147891c8580",
+      "name": "Groq Summarizer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [1136, 176]
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Persistent Static Data Access\nconst staticData = $getWorkflowStaticData('global');\n\nif (!staticData.cache) {\n  staticData.cache = {};\n}\n\nlet summary = '';\ntry {\n  const choices = $input.first().json.choices;\n  summary = choices?.[0]?.message?.content || 'No summary text returned from Groq.';\n} catch (e) {\n  summary = 'Error extracting summary from AI response';\n}\n\nlet cacheKey = '';\nlet videoId = '';\nlet style = 'bullet';\nlet url = '';\n\ntry {\n  const originData = $('Check Cache').first().json;\n  cacheKey = originData.cacheKey || '';\n  videoId = originData.videoId || '';\n  style = originData.style || 'bullet';\n  url = originData.url || '';\n} catch (e) {}\n\nif (cacheKey && summary && !summary.includes('Error')) {\n  staticData.cache[cacheKey] = {\n    url: url,\n    videoId: videoId,\n    style: style,\n    summary: summary,\n    cachedAt: new Date().toISOString()\n  };\n}\n\nreturn [{\n  json: {\n    status: 'success',\n    videoId: videoId,\n    summary: summary,\n    fromCache: false,\n    style: style,\n    cacheUpdated: true\n  }\n}];"
+      },
+      "id": "b5c4ab2c-f6dd-4943-84b8-b20d301248d6",
+      "name": "Process Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1344, -32]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map(item => {\n  const contentArray = item.json.content || [];\n  const fullText = contentArray.map(i => i.text).join(' ');\n  const style = item.json.style || 'bullet';\n  \n  const instruction = style === 'bullet' \n    ? `Translate the content if needed and provide the response strictly in ENGLISH using the following structure:\n**Main Topic**: A 1-sentence summary of what this video explains.\n**Key Concepts**: Clear bullet points explaining the main ideas or concepts.\n**Core Takeaway**: 1-2 sentences on why this matters.` \n    : `Translate the content if needed and provide a comprehensive, section-by-section detailed analysis strictly in ENGLISH using the following structure:\n**Overview**: Summary of the video's core objective.\n**Detailed Breakdown**: Step-by-step explanation of concepts discussed.\n**Technical/Mathematical Insights**: Key formulas, definitions, or mechanisms explained (if applicable).\n**Final Conclusion**: Wrap-up summary.`;\n\n  const promptText = `${instruction}\\n\\nTranscript Content:\\n${fullText}`;\n\n  return {\n    json: {\n      ...item.json,\n      promptText: promptText\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, -80],
+      "id": "78560610-69c4-4f70-8a11-c657d41d7177",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Parse Input", "type": "main", "index": 0 }]]
+    },
+    "Parse Input": {
+      "main": [[{ "node": "Check Cache", "type": "main", "index": 0 }]]
+    },
+    "Check Cache": {
+      "main": [[{ "node": "Fetch Transcript", "type": "main", "index": 0 }]]
+    },
+    "Fetch Transcript": {
+      "main": [[{ "node": "Code in JavaScript", "type": "main", "index": 0 }]]
+    },
+    "Code in JavaScript": {
+      "main": [[{ "node": "Groq Summarizer", "type": "main", "index": 0 }]]
+    },
+    "Groq Summarizer": {
+      "main": [[{ "node": "Process Summary", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
